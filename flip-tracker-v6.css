@@ -1620,3 +1620,170 @@ body[data-tracker-mode="inventory"] .review-grid { display:none; }
 .inventory-card[role="button"] { cursor:pointer; }
 .inventory-card[role="button"]:focus-visible { outline:2px solid var(--hud); outline-offset:2px; }
 @media (max-width:700px) { .inventory-metrics { grid-template-columns:repeat(2,1fr); } .inventory-detail-head { flex-direction:column; } .inventory-price-scale { height:170px; } .inventory-marker b { white-space:normal; width:72px; } }
+
+/* Evaluator mobile pass (2026-12-18): iPhone one-handed use at a seller's
+   location. Scoped to the cockpit so desktop layout/KPIs are untouched.
+   Targets: >=52px tap targets, full-width primary fields, seller ask
+   prominent, photo preview capped to the viewport, stats in clean pairs. */
+@media (max-width: 720px) {
+    .cockpit-shell {
+        width: min(1480px, calc(100% - 24px));
+        padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    }
+
+    .private-cockpit button,
+    .private-cockpit input,
+    .private-cockpit select,
+    .private-cockpit label {
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    /* Photo capture: big drop target, preview never taller than the screen */
+    .upload-drop {
+        min-height: 180px;
+        padding: 18px 14px;
+        font-size: 1rem;
+        line-height: 1.4;
+    }
+
+    #cockpit-preview {
+        width: 100%;
+        max-height: min(52vh, 420px);
+    }
+
+    /* Primary fields full width; secondary comps in pairs */
+    .evaluation-card .input-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 10px;
+    }
+
+    .evaluation-card .item-name-field,
+    .evaluation-card .category-field,
+    .evaluation-card .seller-ask-field,
+    .evaluation-card .storage-field {
+        grid-column: 1 / -1;
+    }
+
+    .evaluation-card .input-grid input,
+    .evaluation-card .input-grid select {
+        height: 52px;
+        padding: 0 12px;
+        font-size: 16px; /* >=16px stops iOS focus zoom */
+    }
+
+    /* Asking price: the one field that matters one-handed */
+    .evaluation-card .seller-ask-field input {
+        height: 60px;
+        border-color: rgba(66, 245, 167, 0.55);
+        font-size: 1.375rem;
+        font-weight: 700;
+    }
+
+    .evaluation-card .input-grid input:focus-visible,
+    .evaluation-card .input-grid select:focus-visible {
+        border-color: var(--hud);
+        outline: 2px solid rgba(66, 245, 167, 0.35);
+        outline-offset: 1px;
+    }
+
+    /* Ledger match suggestions: thumb-sized rows, scrollable cap */
+    .match-list {
+        max-height: 46vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .match-item {
+        min-height: 56px;
+        padding: 10px 12px;
+    }
+
+    /* Source toggle: two equal full-width segments */
+    .source-toggle {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .source-toggle > span {
+        grid-column: 1 / -1;
+    }
+
+    .source-toggle label {
+        min-height: 56px;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 8px;
+        font-size: 1rem;
+        text-align: center;
+    }
+
+    .source-toggle input[type="radio"] {
+        width: 24px;
+        height: 24px;
+        flex: 0 0 auto;
+    }
+
+    .source-toggle label:has(input:checked) {
+        border-color: var(--hud);
+        background: rgba(66, 245, 167, 0.1);
+    }
+
+    /* Track record + result stats: clean pairs, no cramped auto-fit */
+    .track-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .track-stats div:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .track-stats strong,
+    .result-grid strong {
+        overflow-wrap: anywhere;
+    }
+
+    .result-card .card-heading strong {
+        font-size: 1.25rem;
+    }
+
+    .verdict-line {
+        font-size: 1rem;
+    }
+
+    /* Actions: full-width stacked thumb targets */
+    .cockpit-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .cockpit-actions .reset-btn,
+    .cockpit-actions .nav-btn {
+        width: 100%;
+        min-height: 56px;
+        height: auto;
+        padding: 12px;
+        font-size: 0.95rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .upload-drop {
+        min-height: 160px;
+    }
+
+    #cockpit-preview {
+        max-height: 44vh;
+    }
+
+    .evaluation-card .input-grid {
+        gap: 10px 8px;
+    }
+
+    .track-stats div,
+    .result-grid div {
+        padding: 10px;
+    }
+}
