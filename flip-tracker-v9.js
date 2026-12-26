@@ -52,6 +52,16 @@
     let currentTrackRecord = null; // { scope, units, avgPaid, avgSale, avgProfit, medianProfit, avgRoi, avgDays }
     let lastBestMatchKey = "";
 
+    // Evaluator history (2026-12-25): last 20 saved evaluations in
+    // localStorage, with a downscaled photo thumbnail, so a verdict can
+    // be re-opened at the seller's location. Device-local only — nothing
+    // is written to the Groundbnb sheet.
+    const HISTORY_STORAGE_KEY = "flip-tracker:evaluator-history:v1";
+    const HISTORY_MAX_ENTRIES = 20;
+    const HISTORY_THUMB_MAX_PX = 320;
+    let currentThumbnail = ""; // data URL for the attached/restored photo
+    let currentFileName = "";
+
 
     const state = {
         filtered: [],
@@ -137,6 +147,11 @@
         cockpitRiskNotes: document.getElementById("cockpit-risk-notes"),
         useSelectedRecord: document.getElementById("use-selected-record"),
         copyCockpitPrompt: document.getElementById("copy-cockpit-prompt"),
+        saveEvaluation: document.getElementById("save-cockpit-evaluation"),
+        historyStatus: document.getElementById("cockpit-history-status"),
+        historyList: document.getElementById("cockpit-history-list"),
+        historyCount: document.getElementById("cockpit-history-count"),
+        clearHistory: document.getElementById("clear-cockpit-history"),
         modeButtons: Array.from(document.querySelectorAll("[data-tracker-mode]")),
         inventoryView: document.getElementById("inventory-view"),
         inventoryGrid: document.getElementById("inventory-grid"),
@@ -712,10 +727,15 @@
     function handleCockpitFile() {
         const file = els.cockpitFile.files && els.cockpitFile.files[0];
         if (!file) return;
+        currentFileName = file.name;
+        currentThumbnail = "";
         els.cockpitFileLabel.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
         if (file.type.startsWith("image/")) {
             els.cockpitPreview.src = URL.createObjectURL(file);
             els.cockpitPreview.hidden = false;
+            // Downscaled copy for evaluator history; full-size phone
+            // photos would blow the localStorage quota in a few saves.
+            void makeThumbnail(file).then((thumb) => { currentThumbnail = thumb; });
         } else {
             els.cockpitPreview.hidden = true;
             els.cockpitFileLabel.textContent += " · PDF ready for future extraction";
@@ -723,6 +743,221 @@
         if (els.cockpitMatchStatus) {
             els.cockpitMatchStatus.textContent = "Photo attached — type the item name below to identify it against your Sales Ledger + Inventory Register.";
         }
+    }
+
+    // ---- Evaluator history: saved verdicts on this device ----
+
+    async function makeThumbnail(file) {
+        try {
+            let bitmap = null;
+            if (window.createImageBitmap) {
+                try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+                catch (_e) { bitmap = await createImageBitmap(file); }
+            }
+            const source = bitmap || await new Promise((resolve, reject) => {
+                const img = new Image();
+                const url = URL.createObjectURL(file);
+                img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+                img.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+                img.src = url;
+            });
+            const width = source.width || source.naturalWidth;
+            const height = source.height || source.naturalHeight;
+            if (!width || !height) return "";
+            const scale = Math.min(1, HISTORY_THUMB_MAX_PX / Math.max(width, height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+            if (bitmap && bitmap.close) bitmap.close();
+            return canvas.toDataURL("image/jpeg", 0.72);
+        } catch (_e) {
+            return ""; // history still saves, just without a thumbnail
+        }
+    }
+
+    function loadHistory() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || "[]");
+            return Array.isArray(parsed) ? parsed.filter((entry) => entry && entry.id) : [];
+        } catch (_e) {
+            return [];
+        }
+    }
+
+    // Persist, shedding oldest entries (then the new thumbnail) if the
+    // localStorage quota is hit. Returns how many older entries were shed.
+    function persistHistory(entries) {
+        let shed = 0;
+        for (;;) {
+            try {
+                localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(entries));
+                return { ok: true, shed, entries };
+            } catch (_e) {
+                if (entries.length > 1) {
+                    entries = entries.slice(0, -1);
+                    shed += 1;
+                } else if (entries.length === 1 && entries[0].thumbnail) {
+                    entries = [{ ...entries[0], thumbnail: "" }];
+                } else {
+                    return { ok: false, shed, entries };
+                }
+            }
+        }
+    }
+
+    function historyStatus(message) {
+        if (els.historyStatus) els.historyStatus.textContent = message;
+    }
+
+    function currentEvaluationEntry() {
+        const inputs = {
+            itemName: els.cockpitItemName.value.trim(),
+            category: els.cockpitCategory.value,
+            sellerAsk: els.cockpitSellerAsk.value,
+            capacityWh: els.cockpitCapacity.value,
+            retail: els.cockpitRetail.value,
+            usedLow: els.cockpitUsedLow.value,
+            usedMedian: els.cockpitUsedMedian.value,
+            usedHigh: els.cockpitUsedHigh.value,
+            condition: els.cockpitCondition.value,
+            storage: els.cockpitStorage.value,
+            source: cockpitSource()
+        };
+        return {
+            id: `eval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            savedAt: new Date().toISOString(),
+            inputs,
+            fileName: currentFileName,
+            thumbnail: currentThumbnail,
+            // Snapshot of the verdict as shown; restoring re-runs the
+            // analysis against the live ledger, so numbers can refresh.
+            result: {
+                verdict: els.cockpitRecommendation.textContent,
+                maxPay: els.cockpitMaxPay.textContent,
+                bestAsk: els.cockpitBestAsk.textContent,
+                acceptFloor: els.cockpitAcceptFloor.textContent,
+                profit: els.cockpitProfit.textContent,
+                allIn: els.cockpitAllIn ? els.cockpitAllIn.textContent : "",
+                maxBuyAvg: els.cockpitMaxBuyAvg ? els.cockpitMaxBuyAvg.textContent : "",
+                roi: els.cockpitRoi.textContent,
+                verdictLine: els.cockpitVerdictLine && !els.cockpitVerdictLine.hidden ? els.cockpitVerdictLine.textContent : ""
+            }
+        };
+    }
+
+    function saveEvaluation() {
+        analyzeCockpitCandidate(); // snapshot must match the inputs saved
+        const entry = currentEvaluationEntry();
+        if (!entry.inputs.itemName && !Number(entry.inputs.sellerAsk)) {
+            historyStatus("Nothing to save yet — enter an item and seller ask first.");
+            return;
+        }
+        const fingerprint = JSON.stringify(entry.inputs);
+        // Re-saving the same inputs refreshes that entry instead of
+        // stacking duplicates; newest first, capped at 20.
+        const rest = loadHistory().filter((item) => JSON.stringify(item.inputs) !== fingerprint);
+        const entries = [entry, ...rest].slice(0, HISTORY_MAX_ENTRIES);
+        const persisted = persistHistory(entries);
+        if (!persisted.ok) {
+            historyStatus("Could not save — this browser's local storage is full or unavailable.");
+            return;
+        }
+        renderHistory(persisted.entries);
+        const shedNote = persisted.shed ? ` ${persisted.shed} oldest ${persisted.shed === 1 ? "entry was" : "entries were"} dropped to fit storage.` : "";
+        const thumbNote = entry.thumbnail ? " with photo thumbnail" : "";
+        historyStatus(`Saved "${entry.inputs.itemName || "evaluation"}"${thumbNote} (${persisted.entries.length}/${HISTORY_MAX_ENTRIES}) — stored only in this browser.${shedNote}`);
+    }
+
+    function verdictTone(verdict) {
+        if (verdict === "GO") return "history-go";
+        if (verdict === "MARGINAL") return "history-marginal";
+        return "history-no-go";
+    }
+
+    function renderHistory(entries) {
+        const list = entries || loadHistory();
+        if (els.historyCount) els.historyCount.textContent = `${list.length} / ${HISTORY_MAX_ENTRIES} saved`;
+        if (els.clearHistory) els.clearHistory.hidden = list.length === 0;
+        if (!els.historyList) return;
+        if (!list.length) {
+            els.historyList.innerHTML = `<p class="helper-copy">No saved evaluations yet. Run an evaluation above and tap <strong>Save evaluation</strong> — the last ${HISTORY_MAX_ENTRIES} stay on this device for re-opening at the seller's location.</p>`;
+            return;
+        }
+        els.historyList.innerHTML = list.map((entry) => {
+            const inputs = entry.inputs || {};
+            const result = entry.result || {};
+            const when = entry.savedAt ? new Date(entry.savedAt) : null;
+            const whenText = when && !Number.isNaN(when.getTime())
+                ? when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+                : "";
+            const thumb = typeof entry.thumbnail === "string" && entry.thumbnail.startsWith("data:image/")
+                ? `<img class="history-thumb" src="${escapeAttr(entry.thumbnail)}" alt="">`
+                : `<div class="history-thumb history-thumb-empty" aria-hidden="true">${escapeHtml((inputs.category || "?").slice(0, 1))}</div>`;
+            const ask = Number(inputs.sellerAsk) ? money(Number(inputs.sellerAsk)) : "—";
+            return `<article class="history-item">
+                ${thumb}
+                <div class="history-main">
+                    <div class="history-title-row">
+                        <strong>${escapeHtml(inputs.itemName || "Unnamed item")}</strong>
+                        <span class="history-verdict ${verdictTone(result.verdict)}">${escapeHtml(result.verdict || "—")}</span>
+                    </div>
+                    <p class="history-meta">${escapeHtml(inputs.category || "")} · ${inputs.source === "ebay" ? "eBay delivered" : "Local pickup"} · ask ${ask}${result.allIn ? ` · all-in ${escapeHtml(result.allIn)}` : ""}${result.profit ? ` · expected profit ${escapeHtml(result.profit)}` : ""}</p>
+                    <p class="history-meta">${escapeHtml(whenText)}${result.maxPay ? ` · max pay ${escapeHtml(result.maxPay)}` : ""}${result.bestAsk ? ` · best ask ${escapeHtml(result.bestAsk)}` : ""}</p>
+                </div>
+                <div class="history-actions">
+                    <button type="button" class="nav-btn" data-history-restore="${escapeAttr(entry.id)}">Re-open</button>
+                    <button type="button" class="reset-btn" data-history-delete="${escapeAttr(entry.id)}" aria-label="Delete saved evaluation">Delete</button>
+                </div>
+            </article>`;
+        }).join("");
+    }
+
+    function restoreEvaluation(id) {
+        const entry = loadHistory().find((item) => item.id === id);
+        if (!entry) return;
+        const inputs = entry.inputs || {};
+        els.cockpitItemName.value = inputs.itemName || "";
+        setCategory(inputs.category || "");
+        els.cockpitSellerAsk.value = inputs.sellerAsk ?? "";
+        els.cockpitCapacity.value = inputs.capacityWh ?? "";
+        els.cockpitRetail.value = inputs.retail ?? "";
+        els.cockpitUsedLow.value = inputs.usedLow ?? "";
+        els.cockpitUsedMedian.value = inputs.usedMedian ?? "";
+        els.cockpitUsedHigh.value = inputs.usedHigh ?? "";
+        els.cockpitCondition.value = inputs.condition ?? "";
+        if (inputs.storage) els.cockpitStorage.value = inputs.storage;
+        document.querySelectorAll('input[name="cockpit-source"]').forEach((radio) => {
+            radio.checked = radio.value === (inputs.source === "ebay" ? "ebay" : "local");
+        });
+        currentThumbnail = typeof entry.thumbnail === "string" && entry.thumbnail.startsWith("data:image/") ? entry.thumbnail : "";
+        currentFileName = entry.fileName || "";
+        if (currentThumbnail) {
+            els.cockpitPreview.src = currentThumbnail;
+            els.cockpitPreview.hidden = false;
+            els.cockpitFileLabel.textContent = currentFileName || "Saved photo";
+        } else {
+            els.cockpitPreview.hidden = true;
+            els.cockpitFileLabel.textContent = currentFileName || "Tap to upload a Facebook screenshot, item photo, or saved-ads PDF";
+        }
+        if (els.cockpitMatchList) els.cockpitMatchList.hidden = true;
+        updateTrackRecord();
+        analyzeCockpitCandidate();
+        historyStatus(`Re-opened "${inputs.itemName || "evaluation"}" — verdict refreshed against the current ledger.`);
+        document.querySelector(".private-cockpit")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function deleteEvaluation(id) {
+        const entries = loadHistory().filter((item) => item.id !== id);
+        persistHistory(entries);
+        renderHistory(entries);
+        historyStatus(`Deleted. ${entries.length}/${HISTORY_MAX_ENTRIES} saved evaluations remain on this device.`);
+    }
+
+    function clearHistory() {
+        try { localStorage.removeItem(HISTORY_STORAGE_KEY); } catch (_e) { /* render empty either way */ }
+        renderHistory([]);
+        historyStatus("Saved evaluations cleared from this device.");
     }
 
     // ---- Purchase evaluator: ledger matching + track record ----
@@ -1229,6 +1464,14 @@
         });
         els.useSelectedRecord?.addEventListener("click", loadSelectedRecordIntoCockpit);
         els.cockpitFile?.addEventListener("change", handleCockpitFile);
+        els.saveEvaluation?.addEventListener("click", saveEvaluation);
+        els.clearHistory?.addEventListener("click", clearHistory);
+        els.historyList?.addEventListener("click", (event) => {
+            const restore = event.target.closest("[data-history-restore]");
+            if (restore) { restoreEvaluation(restore.dataset.historyRestore); return; }
+            const remove = event.target.closest("[data-history-delete]");
+            if (remove) deleteEvaluation(remove.dataset.historyDelete);
+        });
         els.cockpitItemName?.addEventListener("input", renderMatchSuggestions);
         els.cockpitMatchList?.addEventListener("click", (event) => {
             const button = event.target.closest(".match-item");
@@ -1270,6 +1513,7 @@
     bindEvents();
     applyFilters();
     analyzeCockpitCandidate();
+    renderHistory();
     initInventoryView();
     void refreshSalesLedger();
 })();

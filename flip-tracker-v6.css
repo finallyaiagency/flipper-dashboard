@@ -1787,3 +1787,104 @@ body[data-tracker-mode="inventory"] .review-grid { display:none; }
         padding: 10px;
     }
 }
+
+/* Evaluator history (2026-12-25): saved verdicts with photo thumbnails,
+   re-openable at the seller's location. Device-local (localStorage). */
+.history-card {
+    margin-top: 14px;
+}
+
+.history-list {
+    display: grid;
+    gap: 10px;
+}
+
+.history-item {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    border: 1px solid rgba(244, 240, 223, 0.14);
+    background: rgba(244, 240, 223, 0.035);
+    padding: 10px;
+}
+
+.history-thumb {
+    width: 76px;
+    height: 76px;
+    object-fit: cover;
+    border: 1px solid rgba(244, 240, 223, 0.18);
+}
+
+.history-thumb-empty {
+    display: grid;
+    place-items: center;
+    color: var(--cyan);
+    font-size: 1.6rem;
+    font-weight: 900;
+    background: rgba(85, 214, 255, 0.07);
+}
+
+.history-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.history-title-row strong {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.history-verdict {
+    border: 1px solid currentColor;
+    padding: 2px 8px;
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+}
+
+.history-go { color: var(--hud); }
+.history-marginal { color: var(--amber); }
+.history-no-go { color: var(--danger); }
+
+.history-meta {
+    margin: 5px 0 0;
+    color: var(--muted);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.history-actions {
+    display: grid;
+    gap: 8px;
+}
+
+.history-actions .nav-btn,
+.history-actions .reset-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+}
+
+@media (max-width: 720px) {
+    .history-item {
+        grid-template-columns: 64px minmax(0, 1fr);
+    }
+
+    .history-thumb {
+        width: 64px;
+        height: 64px;
+    }
+
+    .history-actions {
+        grid-column: 1 / -1;
+        grid-template-columns: 2fr 1fr;
+    }
+
+    .history-actions .nav-btn,
+    .history-actions .reset-btn {
+        min-height: 56px;
+        font-size: 0.95rem;
+    }
+}

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="flip-tracker-v6.css?v=20261218-1">
+    <link rel="stylesheet" href="flip-tracker-v6.css?v=20261225-1">
     <link rel="stylesheet" href="scan-feed.css?v=20260907-1">
 </head>
 <body>
@@ -186,8 +186,23 @@
                         <span id="cockpit-personal-fit">Personal fit -</span>
                     </div>
                     <ul id="cockpit-risk-notes" class="risk-list"></ul>
+                    <div class="cockpit-actions">
+                        <button id="save-cockpit-evaluation" class="nav-btn" type="button">Save evaluation</button>
+                    </div>
+                    <p id="cockpit-history-status" class="helper-copy" aria-live="polite">Save keeps the last 20 evaluations (with photo thumbnail) on this device, so a verdict can be re-opened at the seller's location.</p>
                 </article>
             </div>
+
+            <article class="cockpit-card history-card" aria-label="Saved evaluations">
+                <div class="card-heading">
+                    <span>Evaluator history</span>
+                    <strong id="cockpit-history-count">0 / 20 saved</strong>
+                </div>
+                <div id="cockpit-history-list" class="history-list"></div>
+                <div class="cockpit-actions">
+                    <button id="clear-cockpit-history" class="reset-btn" type="button" hidden>Clear saved evaluations</button>
+                </div>
+            </article>
 
             <div class="cleanup-grid" aria-label="Spreadsheet cleanup recommendations">
                 <article class="cleanup-card"><span>1</span><strong>Exclude non-flips</strong><p>Potential profit should ignore blank-cost, vehicle/unload, personal, friends/family, donation, and dispose rows.</p></article>
@@ -319,6 +334,6 @@
     <script src="scan-db.js?v=20260907-1"></script>
     <script src="scan-feed.js?v=20260907-1"></script>
     <script src="flip-tracker-data.js?v=20260530-1"></script>
-    <script src="flip-tracker-v9.js"></script>
+    <script src="flip-tracker-v9.js?v=20261225-1"></script>
 </body>
 </html>
